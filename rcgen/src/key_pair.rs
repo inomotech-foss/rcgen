@@ -279,6 +279,8 @@ impl KeyPair {
 					&serialized_der,
 					rng,
 				)?)
+			} else if let SignAlgo::PqDsa(sign_alg) = alg.sign_alg {
+				KeyPairKind::Pq(PqdsaKeyPair::from_pkcs8(sign_alg, &serialized_der)._err()?)
 			} else {
 				panic!("Unknown SignatureAlgorithm specified!");
 			}
@@ -587,6 +589,8 @@ impl TryFrom<&PrivateKeyDer<'_>> for KeyPair {
 					KeyPairKind::Rsa(rsakp, &signature::RSA_PKCS1_SHA256),
 					&PKCS_RSA_SHA256,
 				)
+			} else if let Some((pqkp, alg)) = is_pkcs8.then(|| pqdsa_from_pkcs8(key)).flatten() {
+				(KeyPairKind::Pq(pqkp), alg)
 			} else {
 				return Err(Error::CouldNotParseKeyPair);
 			};
@@ -599,6 +603,18 @@ impl TryFrom<&PrivateKeyDer<'_>> for KeyPair {
 			serialized_der: key.secret_der().into(),
 		})
 	}
+}
+
+#[cfg(all(feature = "crypto", feature = "aws_lc_rs"))]
+fn pqdsa_from_pkcs8(pkcs8: &[u8]) -> Option<(PqdsaKeyPair, &'static SignatureAlgorithm)> {
+	[&PKCS_ML_DSA_44, &PKCS_ML_DSA_65, &PKCS_ML_DSA_87]
+		.into_iter()
+		.find_map(|alg| match alg.sign_alg {
+			SignAlgo::PqDsa(sign_alg) => PqdsaKeyPair::from_pkcs8(sign_alg, pkcs8)
+				.ok()
+				.map(|key_pair| (key_pair, alg)),
+			_ => None,
+		})
 }
 
 #[cfg(feature = "crypto")]
@@ -855,5 +871,28 @@ mod test {
 
 		let key_pair = KeyPair::try_from(der).unwrap();
 		assert_eq!(key_pair.algorithm(), &PKCS_ECDSA_P256_SHA256);
+	}
+
+	#[cfg(feature = "aws_lc_rs")]
+	#[test]
+	fn test_ml_dsa_pkcs8_round_trip() {
+		for (alg, oid) in [
+			(&PKCS_ML_DSA_44, crate::oid::ML_DSA_44),
+			(&PKCS_ML_DSA_65, crate::oid::ML_DSA_65),
+			(&PKCS_ML_DSA_87, crate::oid::ML_DSA_87),
+		] {
+			let generated = KeyPair::generate_for(alg).unwrap();
+			let der = generated.serialize_der();
+
+			let detected = KeyPair::try_from(der.as_slice()).unwrap();
+			assert_eq!(detected.algorithm(), alg);
+			assert_eq!(detected.der_bytes(), generated.der_bytes());
+
+			let pkcs8 = PrivatePkcs8KeyDer::from(der.as_slice());
+			let named = KeyPair::from_pkcs8_der_and_sign_algo(&pkcs8, alg).unwrap();
+			assert_eq!(named.der_bytes(), generated.der_bytes());
+
+			assert_eq!(SignatureAlgorithm::from_oid(oid).unwrap(), alg);
+		}
 	}
 }

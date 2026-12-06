@@ -68,6 +68,18 @@ impl fmt::Debug for SignatureAlgorithm {
 			if self == &PKCS_ECDSA_P521_SHA512 {
 				return write!(f, "PKCS_ECDSA_P521_SHA512");
 			}
+			#[cfg(feature = "aws_lc_rs")]
+			if self == &PKCS_ML_DSA_44 {
+				return write!(f, "PKCS_ML_DSA_44");
+			}
+			#[cfg(feature = "aws_lc_rs")]
+			if self == &PKCS_ML_DSA_65 {
+				return write!(f, "PKCS_ML_DSA_65");
+			}
+			#[cfg(feature = "aws_lc_rs")]
+			if self == &PKCS_ML_DSA_87 {
+				return write!(f, "PKCS_ML_DSA_87");
+			}
 
 			write!(f, "Unknown")
 		}
@@ -105,6 +117,12 @@ impl SignatureAlgorithm {
 			#[cfg(feature = "aws_lc_rs")]
 			&PKCS_ECDSA_P521_SHA512,
 			&PKCS_ED25519,
+			#[cfg(feature = "aws_lc_rs")]
+			&PKCS_ML_DSA_44,
+			#[cfg(feature = "aws_lc_rs")]
+			&PKCS_ML_DSA_65,
+			#[cfg(feature = "aws_lc_rs")]
+			&PKCS_ML_DSA_87,
 		];
 		ALGORITHMS.iter()
 	}
